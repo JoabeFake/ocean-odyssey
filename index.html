@@ -1,0 +1,191 @@
+<html>
+
+<head>
+    <title>Hello CG</title>
+
+    <script src="lib/math.js"></script>
+
+    <script src="src/obj-loader.js"></script>
+    <script src="src/controls.js"></script>
+    <script src="src/skybox.js"></script>
+    <script src="src/ship.js"></script>
+    <script src="src/camera.js"></script>
+    <script src="src/island.js"></script>
+    <script src="src/ocean.js"></script>
+    
+    <script src="src/webgl.js"></script>
+
+    <script id="vertex-shader" type="notjs">
+attribute vec4 position;
+attribute vec2 texCoord;
+attribute vec3 color;
+
+uniform mat4 transfproj;
+uniform mat4 transf;
+
+varying vec2 v_texCoord;
+varying vec3 v_color;
+
+attribute vec3 normal;
+varying vec3 v_normal;
+
+uniform vec3 lightpos;
+varying vec3 pointToLight;
+
+uniform vec3 campos;
+varying vec3 pointToCam;
+
+attribute float foamHeight;
+varying float v_foamHeight;
+
+void main(){
+    pointToLight = lightpos - position.xyz;
+    pointToCam = campos - position.xyz;
+
+    v_foamHeight = foamHeight;
+
+    v_normal = (transf * vec4(normal, 0.0)).xyz;
+
+    v_texCoord = texCoord;
+    v_color = color;
+
+    gl_Position = transfproj * position;
+}
+</script>
+
+    <script id="frag-shader" type="notjs">
+
+precision mediump float;
+
+uniform sampler2D tex;
+uniform vec3 lightDirection;
+uniform vec3 lightColor;
+uniform float useFoam;
+uniform float useSolidColor;
+uniform float useVertexColor;
+uniform vec3 solidColor;
+
+varying vec2 v_texCoord;
+varying vec3 v_normal;
+varying vec3 v_color;
+varying vec3 pointToLight;
+varying vec3 pointToCam;
+varying float v_foamHeight;
+
+void main() {
+    vec3 pToLight = normalize(pointToLight);
+    vec3 pToCam = normalize(pointToCam);
+
+    // vec3 halfVec = normalize(pToCam + pToLight);
+
+    vec3 v_normal_n = normalize(v_normal);
+    vec3 lightDirection_n = normalize(lightDirection);
+
+    // float lightd = max(dot(v_normal_n, lightDirection_n), 0.0);
+    // float lightp = max(dot(v_normal_n, pToLight), 0.0);
+    // float lighte = max(dot(v_normal_n, halfVec), 0.0);
+
+    float lightp = max(dot(v_normal_n, lightDirection_n), 0.0);
+
+    vec3 halfVec = normalize(pToCam + lightDirection_n);
+
+    float lighte = max(dot(v_normal_n, halfVec), 0.0);
+
+    vec4 texColor = texture2D(tex, v_texCoord);
+
+    vec3 textureOrSolid = mix(
+        texColor.rgb,
+        solidColor,
+        useSolidColor
+    );
+
+    vec3 baseColor = mix(
+        textureOrSolid,
+        v_color,
+        useVertexColor
+    );
+
+    // Iluminação Phong original
+
+    vec3 ambient = 0.35 * baseColor;
+
+    vec3 diffuse = 0.75 * lightColor * lightp * baseColor;
+
+    float specularStrength = 0.18;
+    float shininess = 48.0;
+
+    vec3 specular = specularStrength * lightColor * pow(lighte, shininess);
+
+    vec3 finalColor = ambient + diffuse + specular;
+
+    // vec3 finalColor = 0.2 * lightColor * baseColor;
+    // finalColor += 0.2 * lightColor * lightd * baseColor;
+    // finalColor += 0.5 * lightColor * lightp * baseColor;
+    // finalColor += lightColor * pow(lighte, 500.0) * baseColor;
+
+    // Ruído procedural para quebrar a aparência uniforme da espuma
+    float noise = sin(v_texCoord.x * 90.0)
+                * cos(v_texCoord.y * 90.0);
+
+    // Detecta as regiões mais altas das ondas
+    float foamMask = smoothstep(
+        0.10,
+        1.50,
+        v_foamHeight + noise * 0.02
+    );
+
+    // Mistura a cor original com branco
+    finalColor = mix(
+        finalColor,
+        vec3(0.9, 0.97, 1.0),
+        foamMask * useFoam
+    );
+
+    float alpha = mix(mix(texColor.a, 1.0, useSolidColor), 1.0, useVertexColor);
+    gl_FragColor = vec4(finalColor, alpha);
+}
+
+</script>
+
+
+<script id="skybox-vertex-shader" type="notjs">
+attribute vec3 position;
+
+uniform mat4 projection;
+uniform mat4 view;
+
+varying vec3 direction;
+
+void main() {
+    direction = position;
+
+    vec4 clipPosition = projection * view * vec4(position, 1.0);
+
+    // Mantém o skybox na profundidade máxima
+    gl_Position = clipPosition.xyww;
+}
+</script>
+
+<script id="skybox-fragment-shader" type="notjs">
+precision mediump float;
+
+uniform samplerCube skyboxTexture;
+
+varying vec3 direction;
+
+void main() {
+    vec3 dir = normalize(direction);
+
+    gl_FragColor = textureCube(skyboxTexture, dir);
+}
+</script>
+
+</head>
+
+<body onload="init()">
+
+    <canvas id="glcanvas1" width="1280" height="720"></canvas>
+
+</body>
+
+</html>
