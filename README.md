@@ -59,7 +59,7 @@ Não é necessário instalar programas ou iniciar um servidor local para jogar. 
 
 ## 📹 Vídeo demonstrativo
 
-[Inserir link do vídeo de demonstração]
+[[Ocean Odyssey](https://youtu.be/XBOVxJEp_Q4)]
 
 ## 🎓 Informações acadêmicas
 
