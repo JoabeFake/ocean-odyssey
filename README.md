@@ -2,8 +2,6 @@
 
 ### Explore the unknown.
 
-\<p align="center">   \<a href="[https://joabefake.github.io/ocean-odyssey/](https://joabefake.github.io/ocean-odyssey/)">     \<img src="[https://img.shields.io/badge/🎮\_JOGAR_OCEAN_ODYSSEY-Acessar_o_jogo-087E8B?style=for-the-badge](https://img.shields.io/badge/🎮_JOGAR_OCEAN_ODYSSEY-Acessar_o_jogo-087E8B?style=for-the-badge)" alt="Jogar OCEAN ODYSSEY">   \</a> \</p>
-
 **OCEAN ODYSSEY** é um jogo de exploração marítima em 3D desenvolvido como projeto acadêmico para a disciplina de Computação Gráfica.
 
 Assuma o comando de um navio pirata e explore um vasto oceano, navegando por águas dinâmicas, descobrindo ilhas geradas proceduralmente e enfrentando os desafios de um ambiente marítimo tridimensional.
