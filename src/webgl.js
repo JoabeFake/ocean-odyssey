@@ -15,6 +15,36 @@ var shipTexture = null;
 
 // var angle = 0;
 
+var sun = {
+    angle: 0,
+    speed: 0.03,
+    height: 0.8,
+    radius: 0.6
+}
+
+function updateSun(deltaTime) {
+    sun.angle += sun.speed * deltaTime;
+
+    var x = Math.sin(sun.angle) * sun.radius;
+    var y = sun.height;
+    var z = Math.cos(sun.angle) * sun.radius;
+
+    var direction = math.matrix([x, y, z]);
+    var length = Math.sqrt(x*x + y*y + z*z);
+
+    direction = math.divide(direction, length);
+
+    var lightDirectionPtr = gl.getUniformLocation(
+        prog,
+        "lightDirection"
+    );
+
+    gl.uniform3fv(
+        lightDirectionPtr,
+        direction.toArray()
+    );
+}
+
 function getGL(canvas) {
     gl = canvas.getContext("webgl");
     if (gl) return gl;
@@ -28,29 +58,60 @@ function getGL(canvas) {
 
 function createShader(gl, shaderType, shaderSrc) {
     var shader = gl.createShader(shaderType);
+
     gl.shaderSource(shader, shaderSrc);
     gl.compileShader(shader);
 
-    if (gl.getShaderParameter(shader, gl.COMPILE_STATUS))
-        return shader;
+    if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        console.log(
+            shaderType === gl.VERTEX_SHADER
+                ? "Vertex shader compilado!"
+                : "Fragment shader compilado!"
+        );
 
-    alert("Erro de compilaÃ§Ã£o: " + gl.getShaderInfoLog(shader));
+        return shader;
+    }
+
+    console.error(
+        "Erro de compilação:",
+        shaderType === gl.VERTEX_SHADER
+            ? "VERTEX SHADER"
+            : "FRAGMENT SHADER"
+    );
+
+    console.error(gl.getShaderInfoLog(shader));
 
     gl.deleteShader(shader);
+    return null;
 }
 
 function createProgram(gl, vtxShader, fragShader) {
     var program = gl.createProgram();
+
     gl.attachShader(program, vtxShader);
     gl.attachShader(program, fragShader);
+
     gl.linkProgram(program);
 
-    if (gl.getProgramParameter(program, gl.LINK_STATUS))
-        return program;
+    var linked = gl.getProgramParameter(
+        program,
+        gl.LINK_STATUS
+    );
 
-    alert("Erro de linkagem: " + gl.getProgramInfoLog(program));
+    if (!linked) {
+        console.error("ERRO DE LINKAGEM:");
+        console.error(gl.getProgramInfoLog(program));
 
-    gl.deleteProgram(program);
+        console.log("Vertex shader:", vtxShader);
+        console.log("Fragment shader:", fragShader);
+
+        gl.deleteProgram(program);
+        return null;
+    }
+
+    console.log("Programa WebGL vinculado com sucesso!");
+
+    return program;
 }
 
 function init() {
@@ -77,6 +138,12 @@ function init() {
 function loadTextures() {
     if (loadTexs === texSrc.length) {
         initGL();
+
+        if (!prog) {
+            console.error("Inicialização interrompida: programa WebGL inválido.");
+            return;
+        }
+
         configScene();
 
         createOcean(gl);
@@ -275,15 +342,23 @@ function initGL() {
         var vtxShader = createShader(gl, gl.VERTEX_SHADER, vtxShSrc);
         var fragShader = createShader(gl, gl.FRAGMENT_SHADER, fragShSrc);
         
+        if (!vtxShader || !fragShader) {
+            console.error("Falha na compilação dos shaders.");
+            return;
+        }
+
         prog = createProgram(gl, vtxShader, fragShader);
+
+        if (!prog) {
+            console.error("Não foi possível inicializar os shaders.");
+            return;
+        }
 
         gl.useProgram(prog);
 
         setupControls();
 
         setupSkybox();
-
-        createIsland(gl);
 
         //Inicializa Área de Desenho: Viewport e cor de limpeza
         gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
@@ -356,15 +431,27 @@ function draw(timestamp){
 
     updateShip(keys, deltaTime);
 
+    // Atualiza as ilhas próximas ao barco.
+    updateIslandChunks(gl, ship.position);
+
+    // Verifica colisões com as ilhas.
+    resolveIslandCollision(ship, 5);
+
+    var shipCameraTarget = [
+        ship.position[0],
+        ship.position[1] + ship.bob + ship.waveOffset,
+        ship.position[2]
+    ];
+
     var cameraPosition = getCameraPosition(
-        ship.position,
+        shipCameraTarget,
         ship.rotation,
         deltaTime
     );
 
     var cam = createCamera(
         cameraPosition,
-        ship.position,
+        shipCameraTarget,
         [0, 1, 0]
     );
 
@@ -372,7 +459,7 @@ function draw(timestamp){
         45,
         gl.canvas.width / gl.canvas.height,
         0.1,
-        200
+        1000
     );
 
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -389,6 +476,88 @@ function draw(timestamp){
     // Atualiza as ondas
     updateOcean(gl, timestamp / 1000);
 
+    var oceanTime = timestamp / 1000;
+
+    // Altura da onda exatamente na posição do barco.
+    var targetWaveHeight = getOceanWaveHeight(
+        ship.position[0],
+        ship.position[2],
+        oceanTime
+    );
+
+    // Inicializa o deslocamento na primeira execução.
+    if (ship.waveOffset === undefined) {
+        ship.waveOffset = targetWaveHeight;
+    }
+
+    // Suaviza o movimento vertical.
+    var waveFollow = 1 - Math.exp(-4.0 * deltaTime);
+
+    ship.waveOffset +=
+        (targetWaveHeight - ship.waveOffset) * waveFollow;
+
+    // Tempo atual do oceano
+    var oceanTime = timestamp / 1000;
+
+    // Distância entre os pontos usados para calcular a inclinação
+    var sampleDistance = 8;
+
+    // Direção para a frente do navio
+    var forwardX = Math.sin(ship.rotation);
+    var forwardZ = -Math.cos(ship.rotation);
+
+    // Direção para a direita do navio
+    var rightX = Math.cos(ship.rotation);
+    var rightZ = Math.sin(ship.rotation);
+
+    // Altura da onda na frente e atrás
+    var frontHeight = getOceanWaveHeight(
+        ship.position[0] + forwardX * sampleDistance,
+        ship.position[2] + forwardZ * sampleDistance,
+        oceanTime
+    );
+
+    var backHeight = getOceanWaveHeight(
+        ship.position[0] - forwardX * sampleDistance,
+        ship.position[2] - forwardZ * sampleDistance,
+        oceanTime
+    );
+
+    // Altura da onda à direita e à esquerda
+    var rightHeight = getOceanWaveHeight(
+        ship.position[0] + rightX * sampleDistance,
+        ship.position[2] + rightZ * sampleDistance,
+        oceanTime
+    );
+
+    var leftHeight = getOceanWaveHeight(
+        ship.position[0] - rightX * sampleDistance,
+        ship.position[2] - rightZ * sampleDistance,
+        oceanTime
+    );
+
+    // Inclinação longitudinal
+    var targetWavePitch = Math.atan2(
+        (frontHeight - backHeight) * 5.0,
+        sampleDistance * 3
+    );
+
+    // Inclinação lateral
+    var targetWaveRoll = Math.atan2(
+        (rightHeight - leftHeight) * 5.0,
+        sampleDistance * 32
+    );
+
+    // Limites maiores de inclinação
+    targetWavePitch = Math.max(-0.55, Math.min(0.55, targetWavePitch));
+    targetWaveRoll = Math.max(-0.45, Math.min(0.45, targetWaveRoll));
+
+    // Acompanhar as ondas mais rapidamente
+    var waveRotationFollow = 1 - Math.exp(-5.0 * deltaTime);
+
+    ship.wavePitch += (targetWavePitch - ship.wavePitch) * waveRotationFollow;
+    ship.waveRoll += (targetWaveRoll - ship.waveRoll) * waveRotationFollow;
+    
     // Matriz de visualização e projeção
     var viewProjection = math.multiply(mproj, cam);
     // Matriz identidade para o oceano
@@ -397,6 +566,8 @@ function draw(timestamp){
     drawSkybox(mproj, cam);
 
     gl.useProgram(prog);
+
+    updateSun(deltaTime);
 
     gl.uniformMatrix4fv(
         transfprojPtr,
@@ -414,7 +585,9 @@ function draw(timestamp){
     
     drawOcean(gl);
 
-    drawIsland(gl, viewProjection);
+    islands.forEach(function(island) {
+        drawIsland(gl, viewProjection, island);
+    });
 
     var cos = Math.cos(ship.rotation);
     var sin = Math.sin(ship.rotation);
@@ -428,27 +601,41 @@ function draw(timestamp){
 
     var translationMatrix = math.matrix([
         [1, 0, 0, ship.position[0]],
-        [0, 1, 0, ship.position[1] + ship.bob],
+        [0, 1, 0, ship.position[1] + ship.bob + ship.waveOffset],
         [0, 0, 1, ship.position[2]],
         [0, 0, 0, 1]
     ])
 
-    var tiltCos = Math.cos(ship.tilt)
-    var tiltSin = Math.sin(ship.tilt)
+    // Inclinação lateral: curvas + ondas
+    var totalRoll = ship.roll + ship.waveRoll;
 
-    var rollCos = Math.cos(ship.roll);
-    var rollSin = Math.sin(ship.roll);
+    var rollCos = Math.cos(totalRoll);
+    var rollSin = Math.sin(totalRoll);
 
-    var tiltMatrix = math.matrix([
+    var rollMatrix = math.matrix([
         [rollCos, -rollSin, 0, 0],
         [rollSin,  rollCos, 0, 0],
         [0,        0,       1, 0],
         [0,        0,       0, 1]
     ]);
 
+    // Inclinação longitudinal: ondas
+    var pitchCos = Math.cos(ship.wavePitch);
+    var pitchSin = Math.sin(ship.wavePitch);
+
+    var pitchMatrix = math.matrix([
+        [1, 0,        0,       0],
+        [0, pitchCos, -pitchSin, 0],
+        [0, pitchSin, pitchCos,  0],
+        [0, 0,        0,       1]
+    ]);
+
     var modelMatrix = math.multiply(
-        translationMatrix, 
-        math.multiply(rotationMatrix, tiltMatrix)
+        translationMatrix,
+        math.multiply(
+            rotationMatrix,
+            math.multiply(rollMatrix, pitchMatrix)
+        )
     );
 
     var transformProjection = math.multiply(

@@ -1,7 +1,7 @@
 var ship = {
-    position: [0, -0.5, 0],
+    position: [0, -1, 0],
     rotation: 0,
-    speed: 32.0,
+    speed: 64.0,
     turnSpeed: 1.5,
 
     tilt: 0,
@@ -12,6 +12,9 @@ var ship = {
 
     bobTime: 0,
     bob: 0,
+
+    wavePitch: 0,
+    waveRoll: 0
 };
 
 function updateShip(keys, deltaTime) {

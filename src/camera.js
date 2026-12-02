@@ -3,7 +3,7 @@ var camera = {
     targetDistance: 45,
 
     orbit: 0,
-    pitch: 0.49,
+    pitch: 0.30,
 
     currentOrbit: 0,
     currentPitch: 0.49,
@@ -106,7 +106,7 @@ function setupCameraControls(canvas) {
 
         camera.targetDistance = Math.max(
             10,
-            Math.min(45, camera.distance)
+            Math.min(100, camera.distance)
         );
     }, { passive: false });
 }

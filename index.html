@@ -16,6 +16,7 @@
     <script src="src/webgl.js"></script>
 
     <script id="vertex-shader" type="notjs">
+precision mediump float;
 attribute vec4 position;
 attribute vec2 texCoord;
 attribute vec3 color;
@@ -32,6 +33,8 @@ varying vec3 v_normal;
 uniform vec3 lightpos;
 varying vec3 pointToLight;
 
+uniform vec3 lightDirection;
+
 uniform vec3 campos;
 varying vec3 pointToCam;
 
@@ -39,7 +42,7 @@ attribute float foamHeight;
 varying float v_foamHeight;
 
 void main(){
-    pointToLight = lightpos - position.xyz;
+    pointToLight = normalize(lightDirection);
     pointToCam = campos - position.xyz;
 
     v_foamHeight = foamHeight;
@@ -72,24 +75,20 @@ varying vec3 pointToLight;
 varying vec3 pointToCam;
 varying float v_foamHeight;
 
+
 void main() {
+
     vec3 pToLight = normalize(pointToLight);
     vec3 pToCam = normalize(pointToCam);
 
-    // vec3 halfVec = normalize(pToCam + pToLight);
+    vec3 normal = normalize(v_normal);
+    vec3 sunDirection = normalize(lightDirection);
 
-    vec3 v_normal_n = normalize(v_normal);
-    vec3 lightDirection_n = normalize(lightDirection);
+    float lightp = max(dot(normal, sunDirection), 0.0);
 
-    // float lightd = max(dot(v_normal_n, lightDirection_n), 0.0);
-    // float lightp = max(dot(v_normal_n, pToLight), 0.0);
-    // float lighte = max(dot(v_normal_n, halfVec), 0.0);
+    vec3 halfVec = normalize(pToCam + sunDirection);
 
-    float lightp = max(dot(v_normal_n, lightDirection_n), 0.0);
-
-    vec3 halfVec = normalize(pToCam + lightDirection_n);
-
-    float lighte = max(dot(v_normal_n, halfVec), 0.0);
+    float specularAngle = max(dot(normal, halfVec), 0.0);
 
     vec4 texColor = texture2D(tex, v_texCoord);
 
@@ -105,8 +104,7 @@ void main() {
         useVertexColor
     );
 
-    // Iluminação Phong original
-
+    // Iluminação padrão dos outros objetos.
     vec3 ambient = 0.35 * baseColor;
 
     vec3 diffuse = 0.75 * lightColor * lightp * baseColor;
@@ -114,34 +112,79 @@ void main() {
     float specularStrength = 0.18;
     float shininess = 48.0;
 
-    vec3 specular = specularStrength * lightColor * pow(lighte, shininess);
+    vec3 specular = specularStrength *
+        lightColor *
+        pow(specularAngle, shininess);
 
     vec3 finalColor = ambient + diffuse + specular;
 
-    // vec3 finalColor = 0.2 * lightColor * baseColor;
-    // finalColor += 0.2 * lightColor * lightd * baseColor;
-    // finalColor += 0.5 * lightColor * lightp * baseColor;
-    // finalColor += lightColor * pow(lighte, 500.0) * baseColor;
+    // ----------------------------------
+    // ILUMINAÇÃO ESPECIAL DO OCEANO
+    // ----------------------------------
 
-    // Ruído procedural para quebrar a aparência uniforme da espuma
-    float noise = sin(v_texCoord.x * 90.0)
-                * cos(v_texCoord.y * 90.0);
+    if (useFoam > 0.5) {
 
-    // Detecta as regiões mais altas das ondas
+    vec3 deepWater = vec3(0.005, 0.035, 0.12);
+    vec3 shallowWater = vec3(0.04, 0.30, 0.48);
+    vec3 crestColor = vec3(0.20, 0.55, 0.68);
+
+    // Iluminação das ondas
+    float waterDiffuse = max(dot(normal, sunDirection), 0.0);
+
+    // Variação baseada na inclinação da superfície
+    float waveSlope = 1.0 - normal.y;
+
+    // Água mais escura nos vales e clara nas cristas
+    float crest = smoothstep(0.12, 0.55, waveSlope);
+
+    vec3 waterColor = mix(deepWater, shallowWater, crest * 0.55);
+    waterColor = mix(waterColor, crestColor, crest * 0.20);
+
+    // Iluminação direcional
+    waterColor += lightColor * waterDiffuse * 0.12;
+
+    // Reflexo dependente do ângulo da câmera
+    float viewDot = max(dot(normal, pToCam), 0.0);
+    float fresnel = pow(1.0 - viewDot, 5.0);
+
+    waterColor = mix(
+        waterColor,
+        shallowWater,
+        fresnel * 1.65
+    );
+
+    // Reflexo do sol
+    vec3 toSun = normalize(pointToLight);
+    vec3 reflectionHalf = normalize(pToCam + toSun);
+
+    float reflectionAngle = max(dot(normal, reflectionHalf), 0.0);
+    float sunReflection = pow(reflectionAngle, 96.0);
+
+    waterColor += lightColor * sunReflection * 0.45;
+
+    // Espuma mais discreta
+    float noise = sin(v_texCoord.x * 90.0) * cos(v_texCoord.y * 90.0);
     float foamMask = smoothstep(
-        0.10,
-        1.50,
+        1.2,
+        2.5,
         v_foamHeight + noise * 0.02
     );
 
-    // Mistura a cor original com branco
-    finalColor = mix(
-        finalColor,
-        vec3(0.9, 0.97, 1.0),
-        foamMask * useFoam
+    waterColor = mix(
+        waterColor,
+        vec3(0.85, 0.95, 1.0),
+        foamMask * 0.45
     );
 
-    float alpha = mix(mix(texColor.a, 1.0, useSolidColor), 1.0, useVertexColor);
+    finalColor = waterColor;
+}
+
+    float alpha = mix(
+        mix(texColor.a, 1.0, useSolidColor),
+        1.0,
+        useVertexColor
+    );
+
     gl_FragColor = vec4(finalColor, alpha);
 }
 

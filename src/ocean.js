@@ -366,6 +366,47 @@ function createOcean(gl) {
     console.log("Chunks criados:", ocean.chunks.length);
 }
 
+function getOceanWaveHeight(px, pz, time) {
+    var t = time * ocean.speed;
+
+    var wave1 =
+        1.40 * Math.sin(
+            px * 0.035 +
+            pz * 0.012 +
+            t * 0.9
+        );
+
+    var wave2 =
+        0.85 * Math.sin(
+            px * -0.018 +
+            pz * 0.045 -
+            t * 0.75
+        );
+
+    var wave3 =
+        0.55 * Math.sin(
+            px * 0.075 -
+            pz * 0.052 +
+            t * 1.35
+        );
+
+    var wave4 =
+        0.35 * Math.sin(
+            px * 0.012 +
+            pz * 0.09 -
+            t * 0.55
+        );
+
+    var wave5 =
+        0.25 * Math.cos(
+            px * 0.11 +
+            pz * 0.025 +
+            t * 1.7
+        );
+
+    return wave1 + wave2 + wave3 + wave4 + wave5;
+}
+
 function updateOcean(gl, time) {
     var t = time * ocean.speed;
 
@@ -388,36 +429,93 @@ function updateOcean(gl, time) {
                 var px = originX + x * step;
                 var pz = originZ + z * step;
 
+                // Onda 1: movimento principal
                 var wave1 =
-                    1.0 * Math.sin(px * 0.055 + t) *
-                    Math.cos(pz * 0.055 + t * 0.7);
+                    1.40 * Math.sin(
+                        px * 0.035 +
+                        pz * 0.012 +
+                        t * 0.9
+                    );
 
+                // Onda 2: movimento diagonal contrário
                 var wave2 =
-                    0.45 * Math.sin((px + pz) * 0.09 - t * 1.3);
+                    0.85 * Math.sin(
+                        px * -0.018 +
+                        pz * 0.045 -
+                        t * 0.75
+                    );
 
+                // Onda 3: ondas menores e mais rápidas
                 var wave3 =
-                    0.18 * Math.cos(px * 0.16 - pz * 0.12 + t * 1.8);
+                    0.55 * Math.sin(
+                        px * 0.075 -
+                        pz * 0.052 +
+                        t * 1.35
+                    );
 
-                var wave = wave1 + wave2 + wave3;
+                // Onda 4: ondulações longas
+                var wave4 =
+                    0.35 * Math.sin(
+                        px * 0.012 +
+                        pz * 0.09 -
+                        t * 0.55
+                    );
+
+                // Onda 5: detalhes mais curtos
+                var wave5 =
+                    0.25 * Math.cos(
+                        px * 0.11 +
+                        pz * 0.025 +
+                        t * 1.7
+                    );
+
+                var wave = wave1 + wave2 + wave3 + wave4 + wave5;
 
                 vertices[index + 1] = -0.5 + wave;
                 foam[index / 3] = wave;
 
+                // Derivada em X
                 var dx =
-                    0.055 * Math.cos(px * 0.055 + t) *
-                    Math.cos(pz * 0.055 + t * 0.7)
+                    1.40 * 0.035 * Math.cos(
+                        px * 0.035 + pz * 0.012 + t * 0.9
+                    )
                     -
-                    0.45 * 0.09 * Math.cos((px + pz) * 0.09 - t * 1.3)
+                    0.85 * 0.018 * Math.cos(
+                        px * -0.018 + pz * 0.045 - t * 0.75
+                    )
+                    +
+                    0.55 * 0.075 * Math.cos(
+                        px * 0.075 - pz * 0.052 + t * 1.35
+                    )
+                    +
+                    0.35 * 0.012 * Math.cos(
+                        px * 0.012 + pz * 0.09 - t * 0.55
+                    )
                     -
-                    0.18 * 0.16 * Math.sin(px * 0.16 - pz * 0.12 + t * 1.8);
+                    0.25 * 0.11 * Math.sin(
+                        px * 0.11 + pz * 0.025 + t * 1.7
+                    );
 
                 var dz =
-                    -0.055 * Math.sin(px * 0.055 + t) *
-                    Math.sin(pz * 0.055 + t * 0.7)
-                    -
-                    0.45 * 0.09 * Math.cos((px + pz) * 0.09 - t * 1.3)
+                    1.40 * 0.012 * Math.cos(
+                        px * 0.035 + pz * 0.012 + t * 0.9
+                    )
                     +
-                    0.18 * 0.12 * Math.sin(px * 0.16 - pz * 0.12 + t * 1.8);
+                    0.85 * 0.045 * Math.cos(
+                        px * -0.018 + pz * 0.045 - t * 0.75
+                    )
+                    -
+                    0.55 * 0.052 * Math.cos(
+                        px * 0.075 - pz * 0.052 + t * 1.35
+                    )
+                    +
+                    0.35 * 0.09 * Math.cos(
+                        px * 0.012 + pz * 0.09 - t * 0.55
+                    )
+                    -
+                    0.25 * 0.025 * Math.sin(
+                        px * 0.11 + pz * 0.025 + t * 1.7
+                    );
 
                 var length = Math.sqrt(dx * dx + 1 + dz * dz);
 
